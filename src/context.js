@@ -20,6 +20,18 @@ export const CONTEXT_DIR = 'context';
 const MANIFEST = 'work.json';
 
 /**
+ * Ownership is checked through a late binding rather than a top-level import:
+ * ownership.js imports bus.js, bus.js is imported here, and a static import
+ * would close that cycle. Registered by ownership.js on load.
+ */
+let ownershipChecker = null;
+export function registerOwnershipChecker(fn) { ownershipChecker = fn; }
+function assertOwnerLazy(project, taskId, agentId, env) {
+  if (!ownershipChecker) return; // ownership module not loaded: nothing to enforce
+  ownershipChecker(project, taskId, agentId, env);
+}
+
+/**
  * Compact sortable timestamp: YYYYMMDDTHHMMSSmmm.
  * Lexicographic order equals chronological order, which is what makes the
  * accumulated context readable with a bare `ls`.
@@ -61,7 +73,14 @@ export function parseWorkFolder(name) {
  * half-written contribution. On a same-millisecond collision a short random
  * suffix is appended rather than merging two agents' results together.
  */
-export function openWork(taskDirPath, { role, agentId, at = new Date(), summary = '', inputs = [] }) {
+export function openWork(taskDirPath, { role, agentId, at = new Date(), summary = '', inputs = [], project = null, taskId = null, env = process.env }) {
+  // Enrichment is a form of processing, so it is gated by ownership too:
+  // moving a task is not the only way to touch it. The check is opt-in via
+  // project+taskId because a Lead composes tasks in in/ before any holder
+  // exists, and that staging must stay permitted.
+  if (project && taskId) {
+    assertOwnerLazy(project, taskId, agentId, env);
+  }
   const workRoot = path.join(taskDirPath, WORK_DIR);
   fs.mkdirSync(workRoot, { recursive: true });
 
