@@ -1,5 +1,5 @@
 {
-  "name": "node-boilerplate",
+  "name": "daines",
   "version": "0.1.0",
   "description": "Zero-dependency Node.js boilerplate: ESM, built-in test runner, HTTP server, CI.",
   "type": "module",
@@ -24,6 +24,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rchuvilev/node-boilerplate.git"
+    "url": "git+https://github.com/rchuvilev/daines.git"
   }
 }

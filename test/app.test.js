@@ -6,7 +6,7 @@ import { handle, createServer } from '../src/app.js';
 test('GET / returns the index payload', () => {
   const res = handle('GET', '/');
   assert.equal(res.status, 200);
-  assert.equal(res.body.message, 'node-boilerplate');
+  assert.equal(res.body.message, 'daines');
 });
 
 test('GET /health reports ok with a numeric uptime', () => {

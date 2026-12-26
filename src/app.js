@@ -7,7 +7,7 @@ import http from 'node:http';
 export const routes = {
   'GET /': () => ({
     status: 200,
-    body: { message: 'node-boilerplate', docs: '/health' },
+    body: { message: 'daines', docs: '/health' },
   }),
   'GET /health': () => ({
     status: 200,

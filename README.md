@@ -1,4 +1,4 @@
-# node-boilerplate
+# daines
 
 A minimal, **zero-dependency** Node.js starter. ESM modules, the built-in test
 runner, a small HTTP server, and CI — nothing to audit, nothing to upgrade.
@@ -24,8 +24,8 @@ Node **≥ 20.6** (for `--env-file`). Developed and tested on Node 22.
 ## Quick start
 
 ```bash
-git clone https://github.com/rchuvilev/node-boilerplate.git
-cd node-boilerplate
+git clone https://github.com/rchuvilev/daines.git
+cd daines
 npm start
 ```
 
