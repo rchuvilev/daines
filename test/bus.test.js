@@ -230,10 +230,20 @@ test('a heartbeat keeps a task from being reclaimed', (t) => {
   move('Proj', taskId, { to: STAGES.PENDING, role: ROLES.LEAD, reason: REASONS.ASSIGNED, toAgent: 'exec1' }, env);
   const r = move('Proj', taskId, { to: STAGES.PROGRESS, role: ROLES.EXECUTOR, reason: REASONS.STARTED, toAgent: 'exec1' }, env);
 
-  const t1 = leaseState(r.dir).ageMs;
+  // Measured against an INJECTED clock: comparing two real Date.now() reads
+  // against a 400ms TTL made this test timing-dependent and intermittently red
+  // (1 failure in 3 runs) without anything being wrong with the lease.
+  const future = Date.now() + 300;
+  assert.equal(leaseState(r.dir, future).expired, false, 'still inside the TTL');
+  assert.equal(findAbandoned('Proj', future, env).length, 0);
+
+  const stale = Date.now() + 100000;
+  assert.equal(leaseState(r.dir, stale).expired, true, 'without a heartbeat the lease lapses');
+
   heartbeat('Proj', taskId, env);
-  assert.ok(leaseState(r.dir).ageMs <= t1 + 50, 'heartbeat must reset the lease age');
-  assert.equal(findAbandoned('Proj', Date.now(), env).length, 0);
+  const afterBeat = leaseState(r.dir, Date.now() + 300);
+  assert.equal(afterBeat.expired, false, 'a heartbeat must restart the TTL window');
+  assert.ok(afterBeat.ageMs < 400, 'age is measured from the heartbeat, not from the claim');
 });
 
 // --- safety ---

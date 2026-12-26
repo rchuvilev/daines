@@ -45,7 +45,7 @@ export function stamp(date = new Date()) {
  * Build the folder name for one agent's contribution.
  * Role and agent are validated because they become a path segment.
  */
-export function workFolderName({ role, agentId, at = new Date(), suffix = null }) {
+export function workFolderName({ role, agentId, at = new Date(), suffix = null, label = null }) {
   if (!Object.values(ROLES).includes(role)) {
     throw new TypeError(`unknown role: ${role} (expected one of ${Object.values(ROLES).join(', ')})`);
   }
@@ -53,7 +53,13 @@ export function workFolderName({ role, agentId, at = new Date(), suffix = null }
   if (/_/.test(agentId)) {
     throw new TypeError(`agentId must not contain "_": it separates the name fields (got ${agentId})`);
   }
-  const base = `${stamp(at)}_${role}_${agentId}`;
+  // An optional label keeps a rolled-up contribution traceable to its source
+  // subtask; without it, merged results are unattributable in the parent.
+  let base = `${stamp(at)}_${role}_${agentId}`;
+  if (label) {
+    assertSafeSegment(label, 'label');
+    base += `-${String(label).replace(/_/g, '-')}`;
+  }
   return suffix ? `${base}_${suffix}` : base;
 }
 
@@ -73,7 +79,7 @@ export function parseWorkFolder(name) {
  * half-written contribution. On a same-millisecond collision a short random
  * suffix is appended rather than merging two agents' results together.
  */
-export function openWork(taskDirPath, { role, agentId, at = new Date(), summary = '', inputs = [], project = null, taskId = null, env = process.env }) {
+export function openWork(taskDirPath, { role, agentId, at = new Date(), summary = '', inputs = [], project = null, taskId = null, label = null, env = process.env }) {
   // Enrichment is a form of processing, so it is gated by ownership too:
   // moving a task is not the only way to touch it. The check is opt-in via
   // project+taskId because a Lead composes tasks in in/ before any holder
@@ -84,7 +90,7 @@ export function openWork(taskDirPath, { role, agentId, at = new Date(), summary 
   const workRoot = path.join(taskDirPath, WORK_DIR);
   fs.mkdirSync(workRoot, { recursive: true });
 
-  let name = workFolderName({ role, agentId, at });
+  let name = workFolderName({ role, agentId, at, label });
   let dest = path.join(workRoot, name);
   const staging = path.join(taskDirPath, `.work-staging-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   fs.mkdirSync(staging, { recursive: true });
@@ -104,7 +110,7 @@ export function openWork(taskDirPath, { role, agentId, at = new Date(), summary 
         throw e;
       }
       // Same role+agent+millisecond: disambiguate instead of clobbering.
-      name = workFolderName({ role, agentId, at, suffix: crypto.randomBytes(2).toString('hex') });
+      name = workFolderName({ role, agentId, at, label, suffix: crypto.randomBytes(2).toString('hex') });
       dest = path.join(workRoot, name);
     }
   }
