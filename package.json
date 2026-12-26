@@ -1,0 +1,29 @@
+{
+  "name": "node-boilerplate",
+  "version": "0.1.0",
+  "description": "Zero-dependency Node.js boilerplate: ESM, built-in test runner, HTTP server, CI.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "test:watch": "node --test --watch test/*.test.js",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.js"
+  },
+  "keywords": [
+    "boilerplate",
+    "nodejs",
+    "esm",
+    "template"
+  ],
+  "author": "Roman Chuvilev <rchuvilev@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rchuvilev/node-boilerplate.git"
+  }
+}
