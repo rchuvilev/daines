@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { as, capabilitiesFor, routesFor, explain, planMove, CAPABILITY_NAMES } from '../src/roles.js';
+import { as, capabilitiesFor, routesFor, explain, planMove, needsTargetAgent, CAPABILITY_NAMES } from '../src/roles.js';
 import { STAGES, ROLES, REASONS } from '../src/paths.js';
 import { TRANSITIONS } from '../src/transitions.js';
 
@@ -213,4 +213,12 @@ test('Manager currently holds no lifecycle moves — stated, not implied', () =>
   // Manager owns requirements/acceptance criteria, not stage transitions.
   // Asserted so that granting one later is a deliberate, visible change.
   assert.deepEqual(capabilitiesFor(ROLES.MANAGER), []);
+});
+
+test('needsTargetAgent is true exactly for agent-scoped destinations', () => {
+  // pending/progress/auditing are <stage>/<agent>/<task>; in/out/archived are flat.
+  for (const t of TRANSITIONS) {
+    const expected = [STAGES.PENDING, STAGES.PROGRESS, STAGES.AUDITING].includes(t.to);
+    assert.equal(needsTargetAgent(t), expected, `transition ${t.id} -> ${t.to}`);
+  }
 });

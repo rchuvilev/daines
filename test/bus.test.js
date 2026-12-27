@@ -241,9 +241,13 @@ test('a heartbeat keeps a task from being reclaimed', (t) => {
   assert.equal(leaseState(r.dir, stale).expired, true, 'without a heartbeat the lease lapses');
 
   heartbeat('Proj', taskId, env);
-  const afterBeat = leaseState(r.dir, Date.now() + 300);
-  assert.equal(afterBeat.expired, false, 'a heartbeat must restart the TTL window');
-  assert.ok(afterBeat.ageMs < 400, 'age is measured from the heartbeat, not from the claim');
+  // Measure the heartbeat against the moment it was written, not against the
+  // wall clock: under parallel test files the process can be descheduled for
+  // longer than the 400ms TTL, which made this assertion intermittently red
+  // even though the lease behaved correctly.
+  const beatAt = Date.parse(JSON.parse(fs.readFileSync(path.join(r.dir, 'lease.json'), 'utf8')).heartbeatAt);
+  assert.equal(leaseState(r.dir, beatAt + 100).expired, false, 'a heartbeat must restart the TTL window');
+  assert.equal(leaseState(r.dir, beatAt + 100000).expired, true, 'and the fresh window still expires later');
 });
 
 // --- safety ---
