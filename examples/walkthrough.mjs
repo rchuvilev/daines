@@ -16,7 +16,11 @@ import { STAGES, ROLES, REASONS } from '../src/paths.js';
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'daines-e2e-'));
 const env = { DAINES_HOME: home, DAINES_LEASE_MS: '60000' };
 const P = 'Website';
-const ok = (label, cond) => console.log(`${cond ? '  OK ' : '  FAIL'}  ${label}`);
+let failures = 0;
+const ok = (label, cond) => {
+  if (!cond) failures++;
+  console.log(`${cond ? '  OK ' : '  FAIL'}  ${label}`);
+};
 
 console.log('\n1. Lead creates an epic and decomposes it');
 createTask(P, { id: 'epic', title: 'Launch landing page', context: { 'brief.md': 'ship by friday' } }, env);
@@ -102,4 +106,11 @@ ok('executor has no accept()', exec.accept === undefined);
 ok('executor can submit', typeof exec.at(STAGES.PROGRESS).submit === 'function');
 
 fs.rmSync(home, { recursive: true, force: true });
+
+// Exit non-zero on failure: printing FAIL while exiting 0 means CI, and any
+// other automation, reads a broken walkthrough as a passing one.
+if (failures > 0) {
+  console.error(`\n${failures} check(s) FAILED`);
+  process.exit(1);
+}
 console.log('\nDone.');

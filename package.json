@@ -13,7 +13,8 @@
     "test:watch": "node --test --watch test/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run walkthrough",
+    "walkthrough": "node examples/walkthrough.mjs"
   },
   "keywords": [
     "agents",
