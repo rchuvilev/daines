@@ -1,10 +1,9 @@
 # Dependencies
 node_modules/
 
-# Environment — never commit real secrets; .env.example is the template
+# Environment — never commit real secrets; .sample.env is the template
 .env
 .env.*
-!.env.example
 
 # Logs
 *.log
@@ -24,3 +23,7 @@ Thumbs.db
 
 # Type checker output (noEmit, but tsbuildinfo can still appear)
 *.tsbuildinfo
+
+# Temporary npmrc written by tools/publish.sh — never commit a token
+.npmrc.publish.*
+.npmrc

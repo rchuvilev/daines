@@ -14,7 +14,10 @@
     "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run walkthrough",
-    "walkthrough": "node examples/walkthrough.mjs"
+    "walkthrough": "node examples/walkthrough.mjs",
+    "release": "npm run check && npm version patch --no-git-tag-version && mkdir -p dist && npm pack --pack-destination dist",
+    "publish:npm": "sh tools/publish.sh",
+    "publish:dry": "sh tools/publish.sh --dry"
   },
   "keywords": [
     "agents",

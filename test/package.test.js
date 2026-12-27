@@ -77,3 +77,37 @@ test('the CLI can install the skill it ships with', () => {
   const bin = fs.readFileSync(path.join(ROOT, pkg.bin.daines), 'utf8');
   assert.match(bin, /skill/, 'the binary must expose a skill install path');
 });
+
+test('secrets cannot be committed and templates can', () => {
+  const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+  // The publish script writes a temporary .npmrc holding the token; if that
+  // pattern is missing, one bad `git add -A` publishes the credential.
+  assert.match(ignore, /^\.env$/m, '.env must be ignored');
+  assert.match(ignore, /\.npmrc/, 'the temporary npmrc must be ignored');
+  assert.ok(fs.existsSync(path.join(ROOT, '.sample.env')), 'the template must exist');
+  assert.ok(!fs.existsSync(path.join(ROOT, '.env')), 'a real .env must not be in the repo');
+});
+
+test('the sample env documents every variable the code reads', () => {
+  const sample = fs.readFileSync(path.join(ROOT, '.sample.env'), 'utf8');
+  const used = new Set();
+  for (const dir of ['src', 'bin']) {
+    for (const f of fs.readdirSync(path.join(ROOT, dir))) {
+      if (!f.endsWith('.js')) continue;
+      const body = fs.readFileSync(path.join(ROOT, dir, f), 'utf8');
+      for (const m of body.matchAll(/DAINES_[A-Z_]+/g)) used.add(m[0]);
+    }
+  }
+  assert.ok(used.size > 0, 'positive control: the scan must find variables at all');
+  const undocumented = [...used].filter((v) => !sample.includes(v));
+  assert.deepEqual(undocumented, [], `variables read but not documented: ${undocumented.join(', ')}`);
+});
+
+test('publishing is scripted, not improvised', () => {
+  assert.ok(pkg.scripts.release, 'a release script must exist');
+  assert.ok(pkg.scripts['publish:npm'], 'publishing must be a script, not a remembered command');
+  assert.ok(fs.existsSync(path.join(ROOT, 'tools', 'publish.sh')));
+  const script = fs.readFileSync(path.join(ROOT, 'tools', 'publish.sh'), 'utf8');
+  assert.match(script, /--access public/, 'an unscoped package needs explicit public access');
+  assert.match(script, /trap cleanup/, 'the token file must be removed even on failure');
+});
