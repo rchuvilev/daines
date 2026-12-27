@@ -1,15 +1,14 @@
 {
   "name": "daines",
   "version": "0.1.0",
-  "description": "Zero-dependency Node.js boilerplate: ESM, built-in test runner, HTTP server, CI.",
+  "description": "Filesystem bus for coordinating agents: tasks move through directories, roles are capabilities.",
   "type": "module",
-  "main": "src/index.js",
+  "main": "src/command.js",
   "engines": {
     "node": ">=20.6.0"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "start": "node bin/daines.js",
     "test": "node --test test/*.test.js",
     "test:watch": "node --test --watch test/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
@@ -17,10 +16,12 @@
     "check": "npm run typecheck && npm test"
   },
   "keywords": [
-    "boilerplate",
-    "nodejs",
-    "esm",
-    "template"
+    "agents",
+    "task-queue",
+    "filesystem",
+    "coordination",
+    "workflow",
+    "cli"
   ],
   "author": "Roman Chuvilev <rchuvilev@gmail.com>",
   "license": "MIT",
