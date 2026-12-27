@@ -8,11 +8,16 @@
  *   daines --project Web --agent alice --role Executor --task t1 start
  *   daines --project Web --agent qa1 --role Auditor --task t1 bounce --to alice --notes "no tests"
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { doCommand, parseFlags } from '../src/command.js';
 import { as } from '../src/roles.js';
 import { COMMANDS, usage, isKnownCommand, commandsForRole } from '../src/arguments.js';
 import { ROLES } from '../src/paths.js';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GLOBAL = ['project', 'agent', 'role', 'task'];
 
 function help() {
@@ -22,7 +27,10 @@ function help() {
     '  --project <name>   project on the bus (or DAINES_PROJECT)',
     '  --agent <id>       who is acting (or DAINES_AGENT)',
     '  --role <role>      ' + Object.values(ROLES).join(' | ') + '  (or DAINES_ROLE)',
-    '  --task <id>        task to act on', '', 'Commands:'];
+    '  --task <id>        task to act on', '',
+    'Setup:',
+    '  skill [claude|codex [dir]|--uninstall]   install these instructions for an agent',
+    '', 'Commands:'];
   for (const [name, spec] of Object.entries(COMMANDS)) {
     lines.push(`  ${name.padEnd(9)} ${spec.describe}`);
     lines.push(`  ${''.padEnd(9)} ${usage(name)}`);
@@ -57,6 +65,10 @@ function main(argv) {
     console.log(help());
     return 0;
   }
+
+  // `skill` is handled before the bus commands: it needs no project, agent or
+  // role, and it is how an agent installed via npx gets its own instructions.
+  if (argv[0] === 'skill') return installSkill(argv.slice(1));
 
   const { global, rest } = splitArgv(argv);
   const command = rest.find((t) => !t.startsWith('--'));
@@ -99,6 +111,21 @@ function main(argv) {
 
   console.log(JSON.stringify(result.data ?? result, null, 2));
   return 0;
+}
+
+/**
+ * Install the bundled skill for Claude Code and/or Codex.
+ * Delegates to skill/install.sh, which ships in the package, so `npx daines
+ * skill` works from an install with no repository checkout.
+ */
+function installSkill(args) {
+  const script = path.join(HERE, '..', 'skill', 'install.sh');
+  if (!fs.existsSync(script)) {
+    console.error('the skill is not present in this installation');
+    return 1;
+  }
+  const res = spawnSync('sh', [script, ...args], { stdio: 'inherit' });
+  return res.status ?? 1;
 }
 
 /** Block until a task arrives, print it, and exit 0; exit 3 on timeout. */

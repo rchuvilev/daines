@@ -144,13 +144,19 @@ test('next can draw from a shared queue', (t) => {
 // --- crash recovery ---
 
 test('abandoned lists tasks whose lease lapsed', (t) => {
-  const env = { ...freshEnv(), DAINES_LEASE_MS: '1' };
+  // A 1ms TTL compared against the real clock is a race: when the lease is
+  // written and read inside the same millisecond it is not yet expired, which
+  // made this fail 1 run in 3. Use a normal TTL and look from the future.
+  const env = { ...freshEnv(), DAINES_LEASE_MS: '60000' };
   t.after(() => fs.rmSync(env.DAINES_HOME, { recursive: true, force: true }));
   doCommand(as('lead1', ROLES.LEAD, null), 'create', { id: 'ab1', title: 'Ab' }, { project: P, env });
   doCommand(as('lead1', ROLES.LEAD, 'ab1'), 'assign', { to: 'alice' }, { project: P, env });
   doCommand(as('alice', ROLES.EXECUTOR, 'ab1'), 'start', {}, { project: P, env });
 
-  const res = doCommand(as('lead1', ROLES.LEAD, null), 'abandoned', {}, { project: P, env });
+  assert.equal(doCommand(as('lead1', ROLES.LEAD, null), 'abandoned', {}, { project: P, env }).data.length,
+    0, 'a fresh lease is not abandoned');
+
+  const res = doCommand(as('lead1', ROLES.LEAD, null), 'abandoned', { since: '120000' }, { project: P, env });
   assert.equal(res.data.length, 1);
   assert.equal(res.data[0].agent, 'alice');
 });

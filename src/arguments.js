@@ -114,6 +114,11 @@ export const ARGUMENTS = Object.freeze({
     placeholder: '<inbox>',
     describe: 'shared inbox to take work from',
   }),
+  since: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<ms>',
+    describe: 'look this many milliseconds into the future when judging leases',
+  }),
   timeout: Object.freeze({
     type: FLAG_TYPES.STRING,
     placeholder: '<ms>',
@@ -254,7 +259,7 @@ export const COMMANDS = Object.freeze({
     readOnly: true,
     needsTask: false,
     describe: 'tasks whose holder stopped refreshing its lease',
-    allowed: Object.freeze([]),
+    allowed: Object.freeze(['since']),
   }),
   reclaim: Object.freeze({
     role: ROLES.LEAD,

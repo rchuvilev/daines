@@ -245,7 +245,9 @@ function runReadOnly(command, { project, taskId, agent, flags, env }) {
     case 'criteria':
       return readCriteria(project, taskId, env);
     case 'abandoned':
-      return findAbandoned(project, Date.now(), env);
+      // `--since` shifts the judging clock forward, which makes lease expiry
+      // testable and lets an operator ask "what would be stale in 10 minutes".
+      return findAbandoned(project, Date.now() + Number(flags.since ?? 0), env);
     case 'watch':
       // Synchronous peek; the CLI layer does the actual waiting so the
       // library stays free of timers a caller did not ask for.
