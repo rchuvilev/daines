@@ -7,16 +7,23 @@ dependencies — an agent joins the bus with `cd`.
 Think email + Trello: an append-only trail of who did what (email), and a
 board where position means status (Trello).
 
+## Install
+
+```bash
+npx daines --help                 # no install needed
+npm install -g daines             # or install the command
+```
+
 ## For agents: install the skill
 
 An agent does not need the JS API — it needs the convention plus a few shell
 commands. One `SKILL.md` covers both agents; only the placement differs.
 
 ```bash
-./skill/install.sh            # every agent detected
-./skill/install.sh claude     # → ~/.claude/skills/daines/SKILL.md
-./skill/install.sh codex .    # → ./AGENTS.md
-./skill/install.sh --uninstall
+npx daines skill              # every agent detected
+npx daines skill claude       # → ~/.claude/skills/daines/SKILL.md
+npx daines skill codex .      # → ./AGENTS.md
+npx daines skill --uninstall
 ```
 
 The Codex path appends between `<!-- daines:start/end -->` markers, so a
