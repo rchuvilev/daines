@@ -13,6 +13,50 @@
 import { TRANSITIONS, assertMovePayload } from './transitions.js';
 import { STAGES, ROLES, REASONS, AGENT_SCOPED, assertSafeSegment } from './paths.js';
 
+/**
+ * An inert description of one legal move. Returned by a capability method;
+ * performing it is someone else's job.
+ *
+ * @typedef {object} MovePlan
+ * @property {string}   taskId
+ * @property {string}   by
+ * @property {string}   role
+ * @property {number}   transition
+ * @property {string}   from
+ * @property {string}   to
+ * @property {string}   reason
+ * @property {string|null} toAgent
+ * @property {string|null} outcome
+ * @property {string}   notes
+ * @property {readonly string[]} requirements
+ */
+
+/**
+ * An agent bound to a role for one task.
+ *
+ * Capability methods are present ONLY for the moves this (role, stage) pair
+ * may legally make, so an illegal move is absent rather than rejected. They
+ * are typed as optional for exactly that reason: callers must check.
+ *
+ * @typedef {object} RoleBinding
+ * @property {string} agent
+ * @property {string} role
+ * @property {string|null} taskId
+ * @property {string|null} stage
+ * @property {() => string[]} capabilities
+ * @property {(name: string) => boolean} can
+ * @property {(stage: string) => RoleBinding} at
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [assign]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [start]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [submit]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [pass]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [bounce]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [accept]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [reject]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [reaudit]
+ * @property {(args?: {to?: string|null, notes?: string, requirements?: string[], outcome?: string|null}) => MovePlan} [cancel]
+ */
+
 /** Stable method names for each transition reason. */
 export const CAPABILITY_NAMES = Object.freeze({
   [REASONS.ASSIGNED]: 'assign',
@@ -98,6 +142,13 @@ export function planMove({ agent, role, taskId, fromStage, rule, toAgent, notes,
  * without touching the filesystem. The returned object exposes one method per
  * legal route plus `can()` / `capabilities()` for introspection.
  */
+/**
+ * @param {string} agent
+ * @param {string} role
+ * @param {string|null} [taskId]
+ * @param {{stage?: string|null}} [options]
+ * @returns {RoleBinding}
+ */
 export function as(agent, role, taskId, { stage = null } = {}) {
   assertSafeSegment(agent, 'agent');
   if (!Object.values(ROLES).includes(role)) {
@@ -136,10 +187,21 @@ export function as(agent, role, taskId, { stage = null } = {}) {
  * silent `undefined` into a sentence naming who may do it instead.
  */
 export function explain(role, capability, fromStage = null) {
-  const owners = TRANSITIONS
-    .filter((t) => CAPABILITY_NAMES[t.reason] === capability)
-    .filter((t) => fromStage === null || t.from === fromStage || t.from === null);
-  if (owners.length === 0) return `no such capability: ${capability}`;
+  const byName = TRANSITIONS.filter((t) => CAPABILITY_NAMES[t.reason] === capability);
+  if (byName.length === 0) return `no such capability: ${capability}`;
+
+  let owners = byName.filter((t) => fromStage === null || t.from === fromStage || t.from === null);
+  if (owners.length === 0) {
+    // The capability exists but not from this stage. Naming WHO owns it is
+    // more useful than claiming it does not exist, which is what a
+    // stage-filtered empty result used to report.
+    const roles = [...new Set(byName.map((t) => t.role))];
+    const stages = [...new Set(byName.map((t) => t.from ?? 'any'))];
+    if (!roles.includes(role)) {
+      return `${capability}() belongs to ${roles.join(' or ')}, not ${role}`;
+    }
+    return `${role} may ${capability}() only from: ${stages.join(', ')}, not ${fromStage}`;
+  }
   const roles = [...new Set(owners.map((t) => t.role))];
   if (roles.includes(role)) {
     const stages = [...new Set(owners.filter((t) => t.role === role).map((t) => t.from ?? 'any'))];

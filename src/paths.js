@@ -1,7 +1,10 @@
 import os from 'node:os';
 import path from 'node:path';
 
-/** Lifecycle stages. A task lives in exactly one of these at any moment. */
+/**
+ * Lifecycle stages. A task lives in exactly one of these at any moment.
+ * @type {Readonly<Record<string, string>>}
+ */
 export const STAGES = Object.freeze({
   IN: 'in',
   PENDING: 'pending',
@@ -11,13 +14,17 @@ export const STAGES = Object.freeze({
   ARCHIVED: 'archived',
 });
 
-/** Stages that partition by agent name: <stage>/<Agent>/<TaskId>. */
+/**
+ * Stages that partition by agent name: <stage>/<Agent>/<TaskId>.
+ * @type {readonly string[]}
+ */
 export const AGENT_SCOPED = Object.freeze([
   STAGES.PENDING,
   STAGES.PROGRESS,
   STAGES.AUDITING,
 ]);
 
+/** @type {Readonly<Record<string, string>>} */
 export const ROLES = Object.freeze({
   LEAD: 'Lead',
   MANAGER: 'Manager',
@@ -26,7 +33,10 @@ export const ROLES = Object.freeze({
   BOSS: 'Boss',
 });
 
-/** Why a task arrived where it is. Carried on every move. */
+/**
+ * Why a task arrived where it is. Carried on every move.
+ * @type {Readonly<Record<string, string>>}
+ */
 export const REASONS = Object.freeze({
   ASSIGNED: 'assigned',
   STARTED: 'started',

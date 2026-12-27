@@ -50,7 +50,12 @@ export function findTransition({ from, to, role, reason }) {
   );
 }
 
-/** Validate the payload a move must carry (notes, requirements). */
+/**
+ * Validate the payload a move must carry (notes, requirements).
+ * @param {{id: number, reason: string, requiresNotes?: boolean, requiresRequirements?: boolean}} rule
+ * @param {{notes?: string, requirements?: string[]}} [payload]
+ * @returns {true}
+ */
 export function assertMovePayload(rule, { notes, requirements } = {}) {
   if (rule.requiresNotes && (!notes || String(notes).trim() === '')) {
     throw new Error(`transition ${rule.id} (${rule.reason}) requires notes explaining why`);

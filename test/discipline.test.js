@@ -71,3 +71,36 @@ test('no test file is empty or placeholder-only', () => {
     assert.ok(!/test\.skip|test\.todo/.test(body), `${f} contains skipped or todo tests`);
   }
 });
+
+test('the typecheck is configured and covers src/', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.scripts.typecheck, 'package.json must expose a typecheck script');
+
+  const tsconfig = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8').replace(/^\s*"\/\/".*$/m, '"_": "",'),
+  );
+  assert.equal(tsconfig.compilerOptions.checkJs, true, 'checkJs must be on: the types live in JSDoc');
+  assert.equal(tsconfig.compilerOptions.noEmit, true, 'typing must not introduce a build step');
+  assert.ok(tsconfig.include.some((p) => p.startsWith('src/')), 'src/ must be type-checked');
+});
+
+test('typescript stays a dev dependency only — the runtime has none', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0,
+    'daines must have zero runtime dependencies');
+  assert.ok(pkg.devDependencies.typescript, 'typescript belongs in devDependencies');
+});
+
+test('core API functions carry JSDoc types', () => {
+  // Typing is the contract for callers; these are the entry points they use.
+  const required = [
+    ['roles.js', 'RoleBinding'],
+    ['command.js', 'CommandResult'],
+    ['arguments.js', 'CommandSpec'],
+    ['arguments.js', 'ArgumentSpec'],
+  ];
+  for (const [file, typedef] of required) {
+    const src = fs.readFileSync(path.join(SRC, file), 'utf8');
+    assert.match(src, new RegExp(`@typedef\\s+\\{object\\}\\s+${typedef}`), `${file} must define ${typedef}`);
+  }
+});

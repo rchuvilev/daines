@@ -21,3 +21,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Type checker output (noEmit, but tsbuildinfo can still appear)
+*.tsbuildinfo

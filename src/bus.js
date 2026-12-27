@@ -273,7 +273,13 @@ export function findAbandoned(project, now = Date.now(), env = process.env) {
  * Bypasses the normal table deliberately — this is recovery, and it records
  * why, so the history shows the task was reclaimed rather than completed.
  */
-export function reclaim(project, taskId, { by = ROLES.LEAD, toAgent, notes = 'lease expired', now = Date.now() } = {}, env = process.env) {
+/**
+ * @param {string} project
+ * @param {string} taskId
+ * @param {{by?: string, toAgent?: string|null, notes?: string, now?: number}} [options]
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function reclaim(project, taskId, { by = ROLES.LEAD, toAgent = null, notes = 'lease expired', now = Date.now() } = {}, env = process.env) {
   const found = locate(project, taskId, env);
   if (!found) throw new Error(`task not found: ${taskId}`);
   if (found.stage !== STAGES.PROGRESS) throw new Error(`only progress/ tasks can be reclaimed; ${taskId} is in ${found.stage}`);
