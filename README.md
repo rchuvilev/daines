@@ -88,6 +88,77 @@ bare `undefined` into a sentence: *"accept() belongs to Boss, not Executor"*.
 | Auditor | pass, bounce |
 | Boss | accept, reject, cancel |
 
+## Running commands
+
+`doCommand` takes a binding, a verb, and flags. The binding carries the
+authority — the command never decides who may act.
+
+```js
+import { doCommand } from 'daines/src/command.js';
+import { as } from 'daines/src/roles.js';
+import { ROLES } from 'daines/src/paths.js';
+
+const opts = { project: 'Web' };
+
+doCommand(as('lead1', ROLES.LEAD,     't1'), 'assign', { to: 'alice' }, opts);
+doCommand(as('alice', ROLES.EXECUTOR, 't1'), 'start',  {},              opts);
+doCommand(as('alice', ROLES.EXECUTOR, 't1'), 'submit', { to: 'qa1' },   opts);
+doCommand(as('qa1',   ROLES.AUDITOR,  't1'), 'bounce',
+  { to: 'alice', notes: 'no tests' }, opts);
+```
+
+A role without the capability is refused **by the binding**, and the error
+names who may do it instead:
+
+```
+Executor cannot run "assign" from in/: assign() belongs to Lead, not Executor
+```
+
+### Argument dictionaries
+
+Every permissible flag lives in [`src/arguments.js`](src/arguments.js) as
+frozen object dictionaries. The parser has **no list of its own**, so the
+accepted flags, the required-flag checks and the generated usage lines cannot
+drift apart.
+
+```js
+ARGUMENTS.requirements  // { type: 'list', describe: '…' }
+COMMANDS.reaudit        // { role: 'Lead', allowed: [...], required: [...] }
+usage('reaudit')        // daines reaudit --to <agent> --notes <text> --requirements <requirement>
+```
+
+Required flags appear bare in the usage line, optional ones in brackets —
+generated from the same table the parser enforces.
+
+### CLI
+
+```bash
+daines --project Web --agent alice --role Executor --task t1 start
+daines --project Web --agent qa1 --role Auditor --task t1 \
+       bounce --to alice --notes "missing tests"
+```
+
+Global flags fall back to `DAINES_PROJECT`, `DAINES_AGENT`, `DAINES_ROLE`,
+`DAINES_TASK`. Repeat a list flag to pass several values:
+
+```bash
+daines … reaudit --to qa1 --notes "boss rejected" \
+  --requirements "p95 < 200ms" --requirements "load test at 2x"
+```
+
+## Types
+
+JSDoc annotations checked by `tsc` with `checkJs` and `noEmit` — **types
+without a build step, and still zero runtime dependencies**.
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm run check       # typecheck + tests
+```
+
+`RoleBinding` types capability methods as **optional**, which is the point: a
+method that may be absent must be checked before it is called.
+
 ## The lifecycle
 
 | # | from → to | who | carries |
@@ -164,7 +235,8 @@ a source module or exported function has no test, or when a named lifecycle
 invariant stops being covered.
 
 ```bash
-npm test            # 141 tests, zero dependencies
+npm run check       # typecheck + 205 tests
+npm test            # tests only
 npm run test:watch
 ```
 
