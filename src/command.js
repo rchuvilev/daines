@@ -25,9 +25,13 @@ import {
 import { CAPABILITY_NAMES, explain } from './roles.js';
 import { STAGES, ROLES, REASONS } from './paths.js';
 import { move, locate, inspect as inspectTask, list as listTasks } from './bus.js';
-import { claim, release } from './ownership.js';
+import { claim, release, assertOwner } from './ownership.js';
 import { openWork, addResult, closeWork, readContext, contextBrief, recordWork } from './context.js';
 import { rollup, readySubtasks } from './orchestration.js';
+import { addCriterion, removeCriterion, readCriteria } from './criteria.js';
+import { pollInbox } from './watch.js';
+import { createTask, initProject, reclaim as reclaimTask, findAbandoned, heartbeat as beat } from './bus.js';
+import { decompose } from './orchestration.js';
 
 export class CommandError extends Error {
   constructor(message) {
@@ -160,10 +164,18 @@ export function doCommand(binding, command, flags = {}, { project, env = process
 
   // Read-only commands observe; any role may look.
   if (spec.readOnly) {
-    return { ok: true, command, data: runReadOnly(command, { project, taskId, flags, env }) };
+    return { ok: true, command, data: runReadOnly(command, { project, taskId, agent, flags, env }) };
   }
 
   if (spec.custom) {
+    // Custom commands are not transitions, so the capability table cannot
+    // gate them. Without this check any role could set requirements or write
+    // work folders — the dictionary names an owner, so enforce it.
+    if (spec.role !== role) {
+      throw new CommandError(
+        `${role} cannot run "${command}": it belongs to ${spec.role}`,
+      );
+    }
     return runCustom(command, { project, taskId, agent, role, flags, env });
   }
 
@@ -215,7 +227,7 @@ export function doCommand(binding, command, flags = {}, { project, env = process
   return { ok: true, command, from: result.from, to: result.to, dir: result.dir };
 }
 
-function runReadOnly(command, { project, taskId, flags, env }) {
+function runReadOnly(command, { project, taskId, agent, flags, env }) {
   switch (command) {
     case 'inspect':
       return inspectTask(project, taskId, env);
@@ -230,6 +242,14 @@ function runReadOnly(command, { project, taskId, flags, env }) {
       return readySubtasks(project, taskId, env);
     case 'rollup':
       return rollup(project, taskId, env, { gather: flags.gather === true });
+    case 'criteria':
+      return readCriteria(project, taskId, env);
+    case 'abandoned':
+      return findAbandoned(project, Date.now(), env);
+    case 'watch':
+      // Synchronous peek; the CLI layer does the actual waiting so the
+      // library stays free of timers a caller did not ask for.
+      return pollInbox(project, agent, env);
     default:
       throw new CommandError(`read-only command not implemented: ${command}`);
   }
@@ -252,6 +272,68 @@ function runCustom(command, { project, taskId, agent, role, flags, env }) {
       closeWork(w.dir, { summary: flags.summary ?? '', outcome: 'completed' });
       recordWork(found.dir, { role, agentId: agent, workName: w.name, summary: flags.summary ?? '', files });
       return { ok: true, command, work: w.name, dir: w.dir, files };
+    }
+    case 'init': {
+      const dir = initProject(project, env);
+      return { ok: true, command, data: { project, dir } };
+    }
+    case 'create': {
+      const created = createTask(project, {
+        id: flags.id,
+        title: flags.title,
+        description: flags.description ?? '',
+        createdBy: agent,
+        acceptance: flags.criterion ? [flags.criterion] : [],
+      }, env);
+      return { ok: true, command, data: { taskId: created.taskId, dir: created.dir } };
+    }
+    case 'decompose': {
+      // "build:design,copy" => depends on design and copy. The colon keeps a
+      // dependency graph expressible in flat shell arguments.
+      const specs = (flags.subtask ?? []).map((raw) => {
+        const [idPart, deps] = String(raw).split(':');
+        return {
+          id: idPart.trim(),
+          title: idPart.trim(),
+          dependsOn: deps ? deps.split(',').map((d) => d.trim()).filter(Boolean) : [],
+        };
+      });
+      const subs = decompose(project, taskId, specs, { by: agent, role }, env);
+      return { ok: true, command, data: { subtasks: subs.map((x) => x.taskId) } };
+    }
+    case 'next': {
+      const inbox = flags.from ?? agent;
+      const waiting = pollInbox(project, inbox, env);
+      for (const candidate of waiting) {
+        try {
+          const handle = claim(project, candidate.taskId, agent, env, { fromAgent: inbox, role });
+          return { ok: true, command, data: { taskId: handle.taskId, dir: handle.dir } };
+        } catch {
+          // Lost the race for this one; try the next.
+        }
+      }
+      return { ok: true, command, data: null };
+    }
+    case 'heartbeat': {
+      assertOwner(project, taskId, agent, env);
+      beat(project, taskId, env);
+      return { ok: true, command, data: { taskId, agent } };
+    }
+    case 'reclaim': {
+      const res = reclaimTask(project, taskId, {
+        by: agent, toAgent: flags.to ?? null, notes: flags.notes,
+      }, env);
+      return { ok: true, command, data: { taskId, previousAgent: res.previousAgent, newAgent: res.newAgent } };
+    }
+    case 'require': {
+      const criteria = addCriterion(project, taskId, flags.criterion,
+        { by: agent, notes: flags.notes ?? '' }, env);
+      return { ok: true, command, data: { criteria } };
+    }
+    case 'unrequire': {
+      const existed = removeCriterion(project, taskId, flags.criterion,
+        { by: agent, notes: flags.notes ?? '' }, env);
+      return { ok: true, command, data: { existed, criteria: readCriteria(project, taskId, env) } };
     }
     case 'release': {
       const res = release(project, taskId, agent, {

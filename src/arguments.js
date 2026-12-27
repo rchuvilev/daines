@@ -84,6 +84,41 @@ export const ARGUMENTS = Object.freeze({
     placeholder: '<agent>',
     describe: 'narrow a listing to one agent',
   }),
+  criterion: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<text>',
+    describe: 'an acceptance criterion the work must satisfy',
+  }),
+  id: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<task-id>',
+    describe: 'explicit task id; generated from the title when omitted',
+  }),
+  title: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<text>',
+    describe: 'what the task is',
+  }),
+  description: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<text>',
+    describe: 'longer explanation of the task',
+  }),
+  subtask: Object.freeze({
+    type: FLAG_TYPES.LIST,
+    placeholder: '<id[:dep,dep]>',
+    describe: 'a subtask, optionally with dependencies after a colon; repeat for several',
+  }),
+  from: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<inbox>',
+    describe: 'shared inbox to take work from',
+  }),
+  timeout: Object.freeze({
+    type: FLAG_TYPES.STRING,
+    placeholder: '<ms>',
+    describe: 'how long to wait before giving up (0 = forever)',
+  }),
   gather: Object.freeze({
     type: FLAG_TYPES.BOOLEAN,
     describe: 'fold completed subtask results into the parent',
@@ -174,7 +209,91 @@ export const COMMANDS = Object.freeze({
     allowed: Object.freeze(['to', 'notes']),
   }),
 
+  // --- project and task setup ---
+  init: Object.freeze({
+    role: ROLES.LEAD,
+    custom: true,
+    needsTask: false,
+    describe: 'create the lifecycle directories for a project',
+    allowed: Object.freeze([]),
+  }),
+  create: Object.freeze({
+    role: ROLES.LEAD,
+    custom: true,
+    needsTask: false,
+    describe: 'create a task in in/',
+    allowed: Object.freeze(['id', 'title', 'description', 'criterion']),
+    required: Object.freeze(['title']),
+  }),
+  decompose: Object.freeze({
+    role: ROLES.LEAD,
+    custom: true,
+    describe: 'split a task into subtasks, optionally with dependencies',
+    allowed: Object.freeze(['subtask']),
+    required: Object.freeze(['subtask']),
+  }),
+
+  // --- taking work ---
+  next: Object.freeze({
+    role: ROLES.EXECUTOR,
+    custom: true,
+    needsTask: false,
+    describe: 'claim the first task waiting in your inbox',
+    allowed: Object.freeze(['from']),
+  }),
+  heartbeat: Object.freeze({
+    role: ROLES.EXECUTOR,
+    custom: true,
+    describe: 'refresh the lease on a task you hold during long work',
+    allowed: Object.freeze([]),
+  }),
+
+  // --- crash recovery ---
+  abandoned: Object.freeze({
+    role: ROLES.LEAD,
+    readOnly: true,
+    needsTask: false,
+    describe: 'tasks whose holder stopped refreshing its lease',
+    allowed: Object.freeze([]),
+  }),
+  reclaim: Object.freeze({
+    role: ROLES.LEAD,
+    custom: true,
+    describe: 'return an abandoned task to an inbox',
+    allowed: Object.freeze(['to', 'notes']),
+    required: Object.freeze(['notes']),
+  }),
+
+  // --- Manager: requirements and acceptance criteria ---
+  require: Object.freeze({
+    role: ROLES.MANAGER,
+    custom: true,
+    describe: 'add an acceptance criterion the work must satisfy',
+    allowed: Object.freeze(['criterion', 'notes']),
+    required: Object.freeze(['criterion']),
+  }),
+  unrequire: Object.freeze({
+    role: ROLES.MANAGER,
+    custom: true,
+    describe: 'drop an acceptance criterion',
+    allowed: Object.freeze(['criterion', 'notes']),
+    required: Object.freeze(['criterion']),
+  }),
+
   // --- read-only ---
+  watch: Object.freeze({
+    role: ROLES.EXECUTOR,
+    readOnly: true,
+    needsTask: false,
+    describe: 'wait until a task appears in your inbox, then print it',
+    allowed: Object.freeze(['timeout']),
+  }),
+  criteria: Object.freeze({
+    role: ROLES.LEAD,
+    readOnly: true,
+    describe: 'show the acceptance criteria a task must satisfy',
+    allowed: Object.freeze([]),
+  }),
   list: Object.freeze({
     role: ROLES.LEAD,
     readOnly: true,

@@ -209,10 +209,13 @@ test('capabilitiesFor is the same answer as a binding reports', () => {
   }
 });
 
-test('Manager currently holds no lifecycle moves — stated, not implied', () => {
-  // Manager owns requirements/acceptance criteria, not stage transitions.
-  // Asserted so that granting one later is a deliberate, visible change.
-  assert.deepEqual(capabilitiesFor(ROLES.MANAGER), []);
+test('Manager owns requirements, not stage transitions', () => {
+  // Manager moves no task between stages — that separation is deliberate —
+  // but it is NOT a role that can do nothing: it owns acceptance criteria.
+  assert.deepEqual(capabilitiesFor(ROLES.MANAGER).sort(), ['require', 'unrequire']);
+
+  const lifecycleMoves = TRANSITIONS.filter((t) => t.role === ROLES.MANAGER);
+  assert.deepEqual(lifecycleMoves, [], 'Manager must hold no lifecycle transition');
 });
 
 test('needsTargetAgent is true exactly for agent-scoped destinations', () => {

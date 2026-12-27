@@ -85,9 +85,21 @@ export function routesFor(role, fromStage = null) {
   );
 }
 
+/**
+ * Capabilities a role holds that are NOT lifecycle transitions.
+ * Declared here so a binding reports the role's full surface: a Manager owns
+ * requirements without moving a task between stages, and a role that reported
+ * "nothing" would be lying about what it may do.
+ */
+export const CUSTOM_CAPABILITIES = Object.freeze({
+  [ROLES.MANAGER]: Object.freeze(['require', 'unrequire']),
+  [ROLES.EXECUTOR]: Object.freeze(['work', 'release']),
+});
+
 /** Pure: the capability names this role has from a given stage. */
 export function capabilitiesFor(role, fromStage = null) {
-  return [...new Set(routesFor(role, fromStage).map((t) => CAPABILITY_NAMES[t.reason]))].sort();
+  const fromTable = routesFor(role, fromStage).map((t) => CAPABILITY_NAMES[t.reason]);
+  return [...new Set([...fromTable, ...(CUSTOM_CAPABILITIES[role] ?? [])])].sort();
 }
 
 /**

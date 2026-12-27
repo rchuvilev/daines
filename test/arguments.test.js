@@ -88,8 +88,9 @@ test('isKnownCommand answers without throwing', () => {
 
 test('commandsForRole lists what a role may invoke', () => {
   assert.deepEqual(commandsForRole(ROLES.BOSS).sort(), ['accept', 'cancel', 'reject']);
-  assert.deepEqual(commandsForRole(ROLES.EXECUTOR).sort(), ['release', 'start', 'submit', 'work']);
-  assert.deepEqual(commandsForRole(ROLES.MANAGER), []);
+  assert.deepEqual(commandsForRole(ROLES.EXECUTOR).sort(),
+    ['heartbeat', 'next', 'release', 'start', 'submit', 'work']);
+  assert.deepEqual(commandsForRole(ROLES.MANAGER).sort(), ['require', 'unrequire']);
 });
 
 // --- the lifecycle is reflected faithfully ---

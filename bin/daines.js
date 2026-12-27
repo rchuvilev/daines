@@ -86,14 +86,51 @@ function main(argv) {
 
   const flagArgv = rest.filter((t) => t !== command);
   const flags = parseFlags(command, flagArgv);
+
+  // `watch` is the one command that blocks: the library exposes a peek, and
+  // the waiting belongs here so no library call starts timers on its own.
+  if (command === 'watch') {
+    const timeoutMs = flags.timeout === undefined ? 0 : Number(flags.timeout);
+    if (Number.isNaN(timeoutMs)) { console.error('--timeout must be a number of milliseconds'); return 2; }
+    return waitAndPrint(project, agent, timeoutMs).then(exitNow);
+  }
+
   const result = doCommand(as(agent, role, task), command, flags, { project });
 
   console.log(JSON.stringify(result.data ?? result, null, 2));
   return 0;
 }
 
+/** Block until a task arrives, print it, and exit 0; exit 3 on timeout. */
+async function waitAndPrint(project, agent, timeoutMs) {
+  const { waitForTask } = await import('../src/watch.js');
+  const found = await waitForTask(project, agent, {
+    timeoutMs: timeoutMs > 0 ? timeoutMs : Infinity,
+  });
+  if (!found) {
+    console.error(`no task for ${agent} within ${timeoutMs}ms`);
+    return 3;
+  }
+  console.log(JSON.stringify(found, null, 2));
+  return 0;
+}
+
+/**
+ * Exit without waiting for the event loop to drain.
+ *
+ * Measured: `waitForTask` resolves and tidies up its own watcher, but an
+ * fs.watch handle on this platform can still hold the loop open after close(),
+ * leaving the CLI running forever with its output already printed. A library
+ * must not call process.exit — a CLI is exactly where it belongs.
+ */
+function exitNow(code) {
+  process.exitCode = code;
+  process.exit(code);
+}
+
 try {
-  process.exitCode = main(process.argv.slice(2));
+  // main() returns a promise only for `watch`; await covers both shapes.
+  process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   console.error(`${error.name ?? 'Error'}: ${error.message}`);
   // Some errors already embed the usage line; printing it again is noise.
