@@ -1,91 +1,180 @@
 # daines
 
-A minimal, **zero-dependency** Node.js starter. ESM modules, the built-in test
-runner, a small HTTP server, and CI — nothing to audit, nothing to upgrade.
+A **filesystem bus for coordinating agents**. Tasks move through directories;
+the directory a task sits in *is* its state. No database, no daemon, no
+dependencies — an agent joins the bus with `cd`.
 
-## Why no dependencies
+Think email + Trello: an append-only trail of who did what (email), and a
+board where position means status (Trello).
 
-Modern Node covers what a starter used to need a toolchain for:
+## Why the filesystem
 
-| Instead of | Use |
+Because the guarantees were measured, not assumed. On this storage, with
+6 processes racing for 120 populated task directories:
+
+| Property | Result |
 |---|---|
-| jest / mocha | `node --test` (built in) |
-| nodemon | `node --watch` (built in) |
-| dotenv | `node --env-file=.env` (built in, Node ≥ 20.6) |
-| supertest | `fetch` against `listen(0)` (built in) |
+| Atomic directory rename as a claim | **120/120, zero double-claims** |
+| Task payload survives the move | **120 intact, 0 damaged** |
+| Rename onto an occupied name | **refused (`ENOTEMPTY`)** |
+| `O_EXCL` file create | 200/200 single winners |
 
-`npm install` installs nothing. There is no lockfile churn and no transitive
-supply chain.
-
-## Requirements
-
-Node **≥ 20.6** (for `--env-file`). Developed and tested on Node 22.
-
-## Quick start
-
-```bash
-git clone https://github.com/rchuvilev/daines.git
-cd daines
-npm start
-```
-
-Then:
-
-```bash
-curl localhost:3000/health
-# {"status":"ok","uptime":3}
-```
-
-## Scripts
-
-| Command | Does |
-|---|---|
-| `npm start` | Run the server |
-| `npm run dev` | Run with auto-restart on file changes |
-| `npm test` | Run the test suite |
-| `npm run test:watch` | Re-run tests on change |
-| `npm run test:coverage` | Tests with a coverage report |
-
-## Configuration
-
-Copy `.env.example` to `.env`, then run with `node --env-file=.env src/index.js`.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `3000` | Port to bind |
-| `HOST` | `127.0.0.1` | Interface to bind (`0.0.0.0` in containers) |
-| `NODE_ENV` | `development` | Environment label |
-
-An unset or empty `PORT` falls back to the default; a non-integer `PORT`
-throws at startup rather than silently binding a random port.
+The negative control matters: dropping `O_EXCL` yields 1200 claims for 200
+slots, so the probe detects broken locking. A rename is the lock.
 
 ## Layout
 
 ```
-src/
-  index.js    entry point — config, listen, graceful shutdown
-  app.js      route table + server factory (no side effects on import)
-  config.js   environment parsing
-test/
-  app.test.js     routing + a real HTTP round trip
-  config.test.js  env parsing and its edge cases
+~/.daines/<Project>/
+  in/                           unsorted; Lead orchestrates from here
+  pending/<Agent>/<TaskId>/     agent inbox: fresh assignment OR rework
+  progress/<Agent>/<TaskId>/    actively being worked — exclusive
+  auditing/<Auditor>/<TaskId>/  QA / acceptance check
+  out/                          awaiting the Boss
+  archived/done|canceled/       terminal, with reasoning
 ```
 
-`app.js` exports `createServer()` without starting it, so tests bind port `0`
-and let the OS pick a free port — the suite never collides with a running
-dev server.
+Inside a task:
 
-## Adding a route
+```
+<TaskId>/
+  task.json      id, title, acceptance criteria, parent, dependsOn
+  context/       original inputs
+  events/        0001-created.json, 0002-assigned.json, …  append-only
+  work/          <timestamp>_<role>_<agentId>/  one folder per contributor
+  lease.json     present only while held
+```
+
+**Directory = current state. `events/` = history. When they disagree, the
+journal wins** — a crash mid-move can misplace a task, but it cannot erase why.
+
+## Exclusivity
+
+A task is processed and enriched by **at most one agent**. This is not a flag
+somebody must remember to check: ownership *is* the location, and taking it is
+a single atomic rename.
 
 ```js
-// src/app.js
-export const routes = {
-  'GET /version': () => ({ status: 200, body: { version: '0.1.0' } }),
-};
+const handle = claim('Proj', 'task-1', 'alice', env);  // pending → progress
 ```
 
-Routes are plain data, so a test can assert the surface without HTTP.
+A loser gets `UnavailableError` ("another agent claimed it first") instead of
+silently working on someone else's task. Enrichment is gated too — a bystander
+calling `openWork()` on a task it does not hold is refused.
+
+Proven across **separate OS processes**: 5 agents race for 40 tasks from one
+shared inbox → exactly 40 claims, 0 duplicates. Swapping the atomic rename for
+a copy breaks exactly those tests.
+
+## Roles are constraints, not actors
+
+`as(agent, role, taskId)` is a **pure function**. It derives the legal moves
+from the transition table and returns a frozen binding exposing only those.
+
+```js
+const exec = as('alice', ROLES.EXECUTOR, 'task-1').at(STAGES.PROGRESS);
+exec.submit({ to: 'qa1' });   // → an inert plan value
+exec.accept;                  // undefined — an Executor cannot accept
+```
+
+An illegal move is **absent**, not rejected at runtime. `explain()` turns that
+bare `undefined` into a sentence: *"accept() belongs to Boss, not Executor"*.
+
+| Role | Can |
+|---|---|
+| Lead | assign, reaudit, cancel |
+| Manager | requirements & acceptance criteria (no stage moves) |
+| Executor | start, submit |
+| Auditor | pass, bounce |
+| Boss | accept, reject, cancel |
+
+## The lifecycle
+
+| # | from → to | who | carries |
+|---|---|---|---|
+| 1 | in → pending | Lead | assigned |
+| 2 | pending → progress | Executor | started (same agent) |
+| 3 | progress → auditing | Executor | submitted |
+| 4 | auditing → out | Auditor | passed |
+| 5 | auditing → pending | Auditor | rework + **findings** |
+| 6 | out → archived/done | Boss | accepted + reasoning |
+| 7 | out → in | Boss | rejected + reasoning |
+| 8 | in → auditing | Lead | reaudit + **requirements** |
+| 9 | any → archived/canceled | Lead/Boss | canceled + reasoning |
+
+Two rules worth stating because they are easy to get wrong:
+
+- **The Boss never bounces to the Auditor.** Rejection goes to the Lead (7),
+  who translates it into an explicit list of unverified requirements (8).
+- **`pending` is one inbox** carrying `assigned` or `rework`, so an executor
+  always knows whether it is starting fresh or fixing a bounce.
+
+## Accumulating context
+
+Each agent appends its own folder; nothing upstream is rewritten:
+
+```
+work/20261226T195433419_Executor_alice/    impl.js, work.json
+work/20261226T201147882_Auditor_qa1/       findings.md, work.json
+```
+
+The timestamp prefix sorts chronologically, so `ls` is the ordered trail. A
+downstream agent gets the original context **plus every predecessor's output**.
+A rework round trip keeps *both* attempts side by side.
+
+```js
+const ctx = readContext(taskDir);
+ctx.contributions;   // in order, oldest first
+ctx.latest;          // the most recent
+contextBrief(taskDir);
+```
+
+## Orchestration
+
+```js
+decompose('Proj', 'epic-1', [
+  { id: 'design', title: 'Design' },
+  { id: 'build',  title: 'Build', dependsOn: ['design'] },
+], { by: 'lead1' });
+
+readySubtasks('Proj', 'epic-1');   // excludes blocked ones
+rollup('Proj', 'epic-1', env, { gather: true });
+```
+
+Only an **accepted** dependency unblocks a dependent — a *canceled* one does
+not, because dropping a task must not green-light work that needed its output.
+Cycles and self-dependencies are refused before anything is written.
+
+## Crash recovery
+
+An agent that dies holds a lease that stops being refreshed:
+
+```js
+findAbandoned('Proj');                              // expired leases
+reclaim('Proj', 'task-1', { toAgent: 'bob' });      // back to an inbox
+```
+
+A live lease cannot be stolen. `reclaim` records *why*, so history shows the
+task was recovered rather than completed.
+
+## Development
+
+Test-first, enforced by the suite itself: `test/discipline.test.js` fails when
+a source module or exported function has no test, or when a named lifecycle
+invariant stops being covered.
+
+```bash
+npm test            # 141 tests, zero dependencies
+npm run test:watch
+```
+
+Guards are proven by **mutation** rather than by a green run: breaking the
+rule should fail exactly the test named for it. Removing the role filter fails
+the 5 absence tests; treating `canceled` as satisfied fails 1; replacing the
+atomic rename with a copy fails the 4 exclusivity tests.
+
+Requires Node ≥ 20.6.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT
