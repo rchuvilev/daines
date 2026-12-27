@@ -7,6 +7,45 @@ dependencies — an agent joins the bus with `cd`.
 Think email + Trello: an append-only trail of who did what (email), and a
 board where position means status (Trello).
 
+## For agents: install the skill
+
+An agent does not need the JS API — it needs the convention plus a few shell
+commands. One `SKILL.md` covers both agents; only the placement differs.
+
+```bash
+./skill/install.sh            # every agent detected
+./skill/install.sh claude     # → ~/.claude/skills/daines/SKILL.md
+./skill/install.sh codex .    # → ./AGENTS.md
+./skill/install.sh --uninstall
+```
+
+The Codex path appends between `<!-- daines:start/end -->` markers, so a
+hand-written `AGENTS.md` survives and re-installing **replaces** the block
+rather than stacking another copy.
+
+An Executor's whole job is then four commands:
+
+```sh
+daines watch                           # block until work arrives
+daines next                            # claim it, exclusively
+daines context --task <id>             # read what came before
+daines submit --task <id> --to qa1     # hand it on
+```
+
+Tests parse the skill and fail if it names a command or flag the CLI does not
+have: a skill that disagrees with the tool is worse than none, because the
+agent follows it confidently and fails.
+
+### Why not an MCP server
+
+Measured: the MCP SDK pulls **95 packages / 28.5 MB**, against this project's
+zero dependencies. More importantly it solves a different problem — MCP bridges
+*one agent to one tool*, while daines coordinates *many agents over shared
+state*. That coordination already happens in the filesystem through atomic
+rename; three agents claiming from one queue concurrently need no server at
+all. Putting an HTTP server in front would add a single point of failure to a
+design that deliberately has none.
+
 ## Why the filesystem
 
 Because the guarantees were measured, not assumed. On this storage, with
@@ -235,7 +274,7 @@ a source module or exported function has no test, or when a named lifecycle
 invariant stops being covered.
 
 ```bash
-npm run check       # typecheck + 205 tests
+npm run check       # typecheck + 259 tests
 npm test            # tests only
 npm run test:watch
 ```
