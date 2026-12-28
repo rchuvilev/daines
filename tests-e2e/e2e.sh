@@ -20,9 +20,11 @@ if [ "${DAINES_E2E_PKG:-0}" = "1" ]; then
   # changes directory during the skill checks, which made npx report
   # "daines: not found" midway through an otherwise healthy run.
   VERSION="${DAINES_E2E_VERSION:-latest}"
-  PKGDIR="/tmp/daines-e2e-pkg-$$"
+  # Unique per run: rm -rf cannot fully remove a node_modules tree under
+  # PRoot, so a reused path would leave a non-empty dir and break npm install.
+  PKGDIR="/tmp/daines-e2e-pkg-$$-$(date +%s)"
   mkdir -p "$PKGDIR"
-  ( cd "$PKGDIR" && npm init -y >/dev/null 2>&1     && npm install "daines@$VERSION" --no-audit --no-fund >/dev/null 2>&1 )     || { echo "could not install daines@$VERSION from the registry" >&2; exit 1; }
+  ( cd "$PKGDIR" && npm init -y >/dev/null 2>&1     && npm install "daines@$VERSION" --no-audit --no-fund >/dev/null 2>&1 )     || { echo "could not install daines@$VERSION into $PKGDIR" >&2; exit 1; }
   RUN="node $PKGDIR/node_modules/daines/bin/daines.js"
   WHAT="published package ($VERSION)"
 else
