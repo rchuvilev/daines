@@ -24,7 +24,15 @@ if [ "${DAINES_E2E_PKG:-0}" = "1" ]; then
   # PRoot, so a reused path would leave a non-empty dir and break npm install.
   PKGDIR="/tmp/daines-e2e-pkg-$$-$(date +%s)"
   mkdir -p "$PKGDIR"
-  ( cd "$PKGDIR" && npm init -y >/dev/null 2>&1     && npm install "daines@$VERSION" --no-audit --no-fund >/dev/null 2>&1 )     || { echo "could not install daines@$VERSION into $PKGDIR" >&2; exit 1; }
+  # Keep npm's own error: a freshly published version is briefly unfetchable
+  # (ENOTARGET) while the registry stages the tarball, and that is a WAIT, not
+  # a failure. Swallowing the output made the two cases indistinguishable.
+  if ! ( cd "$PKGDIR" && npm init -y >/dev/null 2>&1 && npm install "daines@$VERSION" --no-audit --no-fund > "$PKGDIR/install.log" 2>&1 ); then
+    echo "could not install daines@$VERSION into $PKGDIR" >&2
+    sed -n '1,10p' "$PKGDIR/install.log" >&2
+    echo "  (a just-published version can take ~1 min to become fetchable)" >&2
+    exit 1
+  fi
   RUN="node $PKGDIR/node_modules/daines/bin/daines.js"
   WHAT="published package ($VERSION)"
 else

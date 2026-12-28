@@ -1,6 +1,6 @@
 {
   "name": "daines",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "Filesystem bus for coordinating agents: tasks move through directories, roles are capabilities.",
   "type": "module",
   "main": "src/command.js",
