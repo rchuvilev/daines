@@ -162,14 +162,16 @@ test('abandoned lists tasks whose lease lapsed', (t) => {
 });
 
 test('reclaim returns an abandoned task to an inbox', (t) => {
-  const env = { ...freshEnv(), DAINES_LEASE_MS: '1' };
+  // A 1ms TTL against the real clock is a race, so use a normal lease and
+  // judge it from the future, the way an operator does with --since.
+  const env = { ...freshEnv(), DAINES_LEASE_MS: '60000' };
   t.after(() => fs.rmSync(env.DAINES_HOME, { recursive: true, force: true }));
   doCommand(as('lead1', ROLES.LEAD, null), 'create', { id: 'rc1', title: 'Rc' }, { project: P, env });
   doCommand(as('lead1', ROLES.LEAD, 'rc1'), 'assign', { to: 'alice' }, { project: P, env });
   doCommand(as('alice', ROLES.EXECUTOR, 'rc1'), 'start', {}, { project: P, env });
 
   const res = doCommand(as('lead1', ROLES.LEAD, 'rc1'), 'reclaim',
-    { to: 'bob', notes: 'alice died' }, { project: P, env });
+    { to: 'bob', notes: 'alice died', since: '120000' }, { project: P, env });
 
   assert.equal(res.ok, true);
   assert.equal(locate(P, 'rc1', env).stage, STAGES.PENDING);
@@ -177,8 +179,10 @@ test('reclaim returns an abandoned task to an inbox', (t) => {
 });
 
 test('only a Lead may reclaim', (t) => {
-  const env = { ...freshEnv(), DAINES_LEASE_MS: '1' };
-  t.after(() => fs.rmSync(env.DAINES_HOME, { recursive: true, force: true }));
+  // The TTL is irrelevant here: the refusal happens on the ROLE, before any
+  // lease is examined. A 1ms lease would imply otherwise.
+  const env = freshEnv();
+  t.after(env._cleanup);
   doCommand(as('lead1', ROLES.LEAD, null), 'create', { id: 'rc2', title: 'x' }, { project: P, env });
   doCommand(as('lead1', ROLES.LEAD, 'rc2'), 'assign', { to: 'alice' }, { project: P, env });
   doCommand(as('alice', ROLES.EXECUTOR, 'rc2'), 'start', {}, { project: P, env });
@@ -243,5 +247,33 @@ test('the entire flow runs with commands only — no library calls', (t) => {
   const types = readEvents(found.dir).map((e) => e.type);
   for (const expected of ['created', 'assigned', 'started', 'submitted', 'rework', 'passed', 'rejected', 'reaudit', 'accepted']) {
     assert.ok(types.includes(expected), `journal missing ${expected}`);
+  }
+});
+
+test('reclaim accepts --since, matching abandoned', (t) => {
+  // The pair is used together: you find stale work with `abandoned --since`,
+  // then recover it. Without the same flag on reclaim the second half is
+  // unreachable from the CLI whenever the lease has not actually lapsed yet,
+  // which is exactly what the e2e run hit.
+  const env = freshEnv(); t.after(env._cleanup);
+  doCommand(as('lead1', ROLES.LEAD, null), 'create', { id: 'sc1', title: 'x' }, { project: P, env });
+  doCommand(as('lead1', ROLES.LEAD, 'sc1'), 'assign', { to: 'alice' }, { project: P, env });
+  doCommand(as('alice', ROLES.EXECUTOR, 'sc1'), 'start', {}, { project: P, env });
+
+  // A live lease cannot be stolen, even by the Lead.
+  assert.throws(
+    () => doCommand(as('lead1', ROLES.LEAD, 'sc1'), 'reclaim', { to: 'bob', notes: 'mine' }, { project: P, env }),
+    /still live/,
+  );
+
+  const res = doCommand(as('lead1', ROLES.LEAD, 'sc1'), 'reclaim',
+    { to: 'bob', notes: 'alice died', since: '600000' }, { project: P, env });
+  assert.equal(res.data.newAgent, 'bob');
+  assert.equal(locate(P, 'sc1', env).agent, 'bob');
+});
+
+test('abandoned and reclaim accept the same time flag', () => {
+  for (const name of ['abandoned', 'reclaim']) {
+    assert.ok(COMMANDS[name].allowed.includes('since'), `${name} must accept --since`);
   }
 });

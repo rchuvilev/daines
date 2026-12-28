@@ -34,3 +34,6 @@ jobs:
 
       - name: End-to-end walkthrough
         run: npm run walkthrough
+
+      - name: End-to-end CLI suite
+        run: npm run test:e2e

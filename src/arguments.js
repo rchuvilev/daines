@@ -265,7 +265,7 @@ export const COMMANDS = Object.freeze({
     role: ROLES.LEAD,
     custom: true,
     describe: 'return an abandoned task to an inbox',
-    allowed: Object.freeze(['to', 'notes']),
+    allowed: Object.freeze(['to', 'notes', 'since']),
     required: Object.freeze(['notes']),
   }),
 

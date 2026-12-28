@@ -324,6 +324,9 @@ function runCustom(command, { project, taskId, agent, role, flags, env }) {
     case 'reclaim': {
       const res = reclaimTask(project, taskId, {
         by: agent, toAgent: flags.to ?? null, notes: flags.notes,
+        // Same clock shift as `abandoned --since`: the two are used as a
+        // pair, so an operator must be able to judge both from one moment.
+        now: Date.now() + Number(flags.since ?? 0),
       }, env);
       return { ok: true, command, data: { taskId, previousAgent: res.previousAgent, newAgent: res.newAgent } };
     }

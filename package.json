@@ -13,11 +13,13 @@
     "test:watch": "node --test --watch test/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test && npm run walkthrough",
+    "check": "npm run typecheck && npm test && npm run walkthrough && npm run test:e2e",
     "walkthrough": "node examples/walkthrough.mjs",
     "release": "npm run check && npm version patch --no-git-tag-version && mkdir -p dist && npm pack --pack-destination dist",
     "publish:npm": "sh tools/publish.sh",
-    "publish:dry": "sh tools/publish.sh --dry"
+    "publish:dry": "sh tools/publish.sh --dry",
+    "test:e2e": "sh tests-e2e/e2e.sh",
+    "test:e2e:pkg": "DAINES_E2E_PKG=1 sh tests-e2e/e2e.sh"
   },
   "keywords": [
     "agents",
